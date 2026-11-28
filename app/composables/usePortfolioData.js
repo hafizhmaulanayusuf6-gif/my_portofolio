@@ -25,7 +25,13 @@ export function usePortfolioData() {
     };
   }, {
     default: () => portfolioData,
-    // Always fetch fresh published records after admin updates
-    getCachedData: () => undefined,
+    // Preserve SSR payload during initial hydration to prevent mismatches,
+    // while still fetching fresh published records on subsequent navigations.
+    getCachedData(key, nuxtApp) {
+      if (nuxtApp.isHydrating && nuxtApp.payload.data[key] !== undefined) {
+        return nuxtApp.payload.data[key];
+      }
+      return undefined;
+    },
   });
 }

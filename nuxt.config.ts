@@ -3,6 +3,16 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   // Opt-in via NUXT_DEVTOOLS=true to avoid floating dev overlays during normal viewing
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
+  modules: ['@nuxtjs/color-mode'],
+  colorMode: {
+    preference: 'light',
+    fallback: 'light',
+    classPrefix: '',
+    classSuffix: '',
+    storage: 'localStorage',
+    storageKey: 'fizz-dev-theme',
+    disableTransition: false,
+  },
   css: ['~/assets/css/main.css', '~/assets/css/admin.css'],
   routeRules: {
     '/admin/**': {

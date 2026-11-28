@@ -131,6 +131,7 @@ onBeforeUnmount(() => {
           <NuxtLink class="admin-topbar-site-link" to="/" target="_blank" rel="noopener noreferrer">
             View live site
           </NuxtLink>
+          <LayoutThemeToggle />
         </div>
       </header>
 

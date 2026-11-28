@@ -51,7 +51,10 @@ async function onSubmit() {
         <NuxtLink class="wordmark" to="/" aria-label="Return to FIZZ.dev portfolio">
           F I Z Z<span>.dev</span>
         </NuxtLink>
-        <span class="admin-brand-tag">Private Admin</span>
+        <div class="admin-login-brand-actions">
+          <span class="admin-brand-tag">Private Admin</span>
+          <LayoutThemeToggle />
+        </div>
       </div>
 
       <h1 id="admin-login-title">Sign in to Portfolio Admin</h1>

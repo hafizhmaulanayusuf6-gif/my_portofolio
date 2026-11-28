@@ -143,22 +143,26 @@ onBeforeUnmount(() => {
         F I Z Z<span>.dev</span>
       </NuxtLink>
 
-      <span class="mobile-header-meta">Cianjur, ID</span>
+      <div class="nav-end">
+        <span class="mobile-header-meta">Cianjur, ID</span>
 
-      <nav class="primary-nav" aria-label="Main navigation">
-        <ul>
-          <li v-for="link in desktopLinks" :key="link.section">
-            <NuxtLink
-              :to="link.to"
-              :class="{ 'nav-cta': link.cta }"
-              :aria-current="isItemActive(link.section) ? 'location' : undefined"
-              @click="onNavClick(link.section)"
-            >
-              {{ link.label }}
-            </NuxtLink>
-          </li>
-        </ul>
-      </nav>
+        <nav class="primary-nav" aria-label="Main navigation">
+          <ul>
+            <li v-for="link in desktopLinks" :key="link.section">
+              <NuxtLink
+                :to="link.to"
+                :class="{ 'nav-cta': link.cta }"
+                :aria-current="isItemActive(link.section) ? 'location' : undefined"
+                @click="onNavClick(link.section)"
+              >
+                {{ link.label }}
+              </NuxtLink>
+            </li>
+          </ul>
+        </nav>
+
+        <LayoutThemeToggle />
+      </div>
     </div>
   </header>
 
