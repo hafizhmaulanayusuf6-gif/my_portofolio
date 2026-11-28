@@ -18,13 +18,16 @@ The owner specified a warm orange and neutral palette, Manrope typography, a two
 - Accent: `#F36B21`
 - Typeface: Manrope, with system sans-serif fallback
 - Layout: centered content, left-aligned copy, asymmetric two-column hero on desktop, single-column portrait flow on mobile
-- Shape: mostly square corners and thin borders, reserved for the portfolio's calm editorial tone
+- Shape: mostly square corners and thin borders for content surfaces, reserving capsule geometry deliberately for the floating navigation
 - Theme: light, based on the supplied warm palette
-- Motion: short hover and active-state feedback, no scroll choreography
+- Navigation: floating centered capsule navbar on desktop (`backdrop-filter` blur and soft shadow reserved for this elevated layer) and a floating app-style bottom capsule navigation on mobile (5 primary destinations plus a compact `More` sheet, with `env(safe-area-inset-bottom)` clearance)
+- Motion: restrained `MOTION 2` feedback, one-time IntersectionObserver scroll reveals (`translateY(14px)` to `16px`, `500ms`), and purposeful hover/press micro-interactions, fully disabled under `prefers-reduced-motion: reduce`
 
 ## Design read and dials
 
-Reading this as: a personal developer portfolio for hiring teams and collaborators, with a warm editorial visual language, dial ENERGY 2 / RHYTHM 3 / MOTION 1.
+Reading this as: a personal developer portfolio for hiring teams and collaborators, with a warm editorial visual language, dial ENERGY 2 / RHYTHM 3 / MOTION 2.
+
+Why MOTION moved from 1 to 2: the owner explicitly requested a floating capsule desktop navbar, app-like mobile bottom navigation, meaningful hover/press micro-interactions, and subtle one-time scroll reveals so the portfolio feels responsive and alive while remaining calm, SSR-safe, and free of continuous loops or heavy choreography.
 
 ## Composition and purpose
 

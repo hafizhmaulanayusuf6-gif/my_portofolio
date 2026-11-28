@@ -1,43 +1,31 @@
-import { createClient } from '@supabase/supabase-js';
 import { portfolioData } from '~/data/portfolio.js';
 
 export function usePortfolioData() {
-  const config = useRuntimeConfig();
+  const requestFetch = useRequestFetch();
 
   return useAsyncData('portfolio-content', async () => {
-    const { supabaseUrl, supabasePublishableKey } = config.public;
-    if (!supabaseUrl || !supabasePublishableKey) return portfolioData;
-
-    const supabase = createClient(supabaseUrl, supabasePublishableKey);
-    const [projectResult, skillResult] = await Promise.all([
-      supabase.from('projects').select('*').eq('is_published', true).order('sort_order'),
-      supabase.from('skills').select('*').eq('is_visible', true).order('sort_order'),
-    ]);
-
-    if (projectResult.error) throw projectResult.error;
-    if (skillResult.error) throw skillResult.error;
+    const response = await requestFetch('/api/portfolio');
+    if (!response || response.source === 'local-fallback') {
+      return {
+        source: 'local-fallback',
+        ...portfolioData,
+      };
+    }
 
     return {
       ...portfolioData,
-      projects: projectResult.data.map((project) => ({
-        id: project.slug || project.id,
-        title: project.title,
-        description: project.description,
-        category: project.category,
-        categoryLabel: project.category_label || project.category,
-        thumbnail: project.thumbnail_url,
-        imageAlt: project.image_alt || `${project.title} project screenshot`,
-        imageWidth: project.image_width || 1360,
-        imageHeight: project.image_height || 768,
-        technologies: project.technologies || [],
-        githubUrl: project.github_url || '',
-        demoUrl: project.demo_url || '',
-        featured: project.is_featured,
-        published: project.is_published,
-      })),
-      skills: skillResult.data.map((skill) => ({ name: skill.name, icon: skill.icon || '' })),
+      source: response.source || 'supabase',
+      profile: response.profile || portfolioData.profile,
+      process: response.process || portfolioData.process,
+      projects: Array.isArray(response.projects) ? response.projects : portfolioData.projects,
+      technologies: Array.isArray(response.technologies) ? response.technologies : null,
+      skills: Array.isArray(response.skills) ? response.skills : portfolioData.skills,
+      certificates: Array.isArray(response.certificates) ? response.certificates : portfolioData.certificates,
+      experience: Array.isArray(response.experience) ? response.experience : portfolioData.experience,
     };
   }, {
     default: () => portfolioData,
+    // Always fetch fresh published records after admin updates
+    getCachedData: () => undefined,
   });
 }

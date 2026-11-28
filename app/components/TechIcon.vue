@@ -1,48 +1,44 @@
 <script setup>
-import {
-  siBootstrap,
-  siCss,
-  siDart,
-  siFigma,
-  siFlutter,
-  siGit,
-  siGithub,
-  siHtml5,
-  siJavascript,
-  siLaravel,
-  siMysql,
-  siNodedotjs,
-  siPhp,
-  siWeb3dotjs,
-} from 'simple-icons';
+import { TECH_ICONS } from '~/utils/techIcons.js';
 
 const props = defineProps({
   name: { type: String, default: '' },
   label: { type: String, required: true },
+  iconUrl: { type: String, default: '' },
+  color: { type: String, default: '' },
 });
 
-const icons = {
-  bootstrap: siBootstrap,
-  css3: siCss,
-  dart: siDart,
-  figma: siFigma,
-  flutter: siFlutter,
-  git: siGit,
-  github: siGithub,
-  html5: siHtml5,
-  javascript: siJavascript,
-  laravel: siLaravel,
-  mysql: siMysql,
-  nodedotjs: siNodedotjs,
-  php: siPhp,
-  web3dotjs: siWeb3dotjs,
-};
+const imageFailed = ref(false);
+const entry = computed(() => TECH_ICONS[props.name] || null);
+const icon = computed(() => entry.value?.icon || null);
+const brandColor = computed(() => props.color || (icon.value ? `#${icon.value.hex}` : ''));
 
-const icon = computed(() => icons[props.name]);
+watch(() => props.iconUrl, () => {
+  imageFailed.value = false;
+});
 </script>
 
 <template>
-  <svg v-if="icon" class="tech-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <img
+    v-if="iconUrl && !imageFailed"
+    class="tech-icon tech-icon-img"
+    :src="iconUrl"
+    :alt="`${label} icon`"
+    width="18"
+    height="18"
+    loading="lazy"
+    decoding="async"
+    @error="imageFailed = true"
+  >
+  <svg
+    v-else-if="icon"
+    class="tech-icon"
+    :data-icon="name"
+    :style="brandColor ? { '--brand-color': brandColor } : undefined"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    focusable="false"
+  >
     <path :d="icon.path" fill="currentColor" />
   </svg>
 </template>

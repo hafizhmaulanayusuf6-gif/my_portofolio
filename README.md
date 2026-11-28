@@ -4,7 +4,9 @@ Portfolio publik satu halaman dan halaman arsip proyek. Aplikasi memakai Nuxt 4,
 
 ## Arah desain
 
-- **Pembacaan desain:** portfolio developer personal untuk tim rekrutmen dan calon kolaborator, dengan bahasa editorial yang hangat. Dial: ENERGY 2 / RHYTHM 3 / MOTION 1.
+- **Pembacaan desain:** portfolio developer personal untuk tim rekrutmen dan calon kolaborator, dengan bahasa editorial yang hangat. Dial: ENERGY 2 / RHYTHM 3 / MOTION 2.
+- **Navigasi:** navbar kapsul melayang di desktop (`fixed`, terpusat, latar hangat semi-transparan dengan blur halus) dan floating bottom navigation bergaya aplikasi di mobile (5 tujuan utama + sheet `More` untuk Experience, My Process, Contact, dan All Projects, lengkap dengan `safe-area-inset-bottom`).
+- **Gerak:** transisi hover/tekan yang terukur serta scroll reveal sekali jalan berbasis `IntersectionObserver` (`app/composables/useScrollReveal.js`) yang aman SSR dan nonaktif otomatis saat `prefers-reduced-motion: reduce`.
 - **Warna:** kertas `#FFFEFC` dan aprikot `#FFF8F3` menjaga bidang tetap hangat; tinta `#171717` dan teks `#626262` menjaga hirarki; oranye `#F36B21` memberi penanda identitas yang hemat.
 - **Tipografi:** Manrope dipakai karena brief menyebutnya dan bentuknya mudah dibaca pada teks proyek.
 - **Komposisi:** hero dua kolom memberi ruang pada nama dan foto. Bagian berikutnya berubah sesuai isi: narasi dan foto, daftar teknologi, proyek, pengalaman belajar, lalu urutan proses.
@@ -39,7 +41,7 @@ npm install
 npm run dev
 ```
 
-Buka alamat yang ditampilkan Nuxt di terminal. Untuk membuat build produksi:
+Buka alamat yang ditampilkan Nuxt di terminal. Overlay Nuxt DevTools dinonaktifkan secara default agar tidak menutupi tampilan saat pratinjau; jalankan dengan `NUXT_DEVTOOLS=true` jika ingin mengaktifkannya. Untuk membuat build produksi:
 
 ```bash
 npm run build
@@ -48,34 +50,48 @@ npm run preview
 
 ## Konten dan aset
 
-Edit `app/data/portfolio.js` untuk nama, deskripsi, tautan, skill, dan proyek. Foto dan screenshot yang tersedia di repository portofolio lama disalin ke `public/images/`. Foto hero adalah foto pemilik dari repository tersebut, bukan foto orang acak.
+Edit `app/data/portfolio.js` untuk nama, deskripsi, tautan, skill, proyek, dan sertifikat. Foto profil berada di `public/images/profile/`, aset proyek di `public/images/projects/`, dan aset sertifikat di `public/images/certificates/`.
 
-Tiga proyek yang tercantum adalah Tracker.io, Web Portfolio lama, dan Landing Page GadgetFix. Detail judul, teknologi, dan tautan berasal dari halaman portofolio lama. Demo Netlify lama tidak berhasil dimuat saat pemeriksaan, jadi tautannya tetap tercantum sebagai tautan sumber yang diberikan, bukan demo yang sudah diverifikasi berjalan.
+Koleksi proyek terdiri dari 11 proyek terverifikasi (3 proyek awal + 8 repositori pilihan):
+- Proyek awal (dipertahankan): `tracker-io` (Tracker.io), `gadgetfix` (Landing Page GadgetFix), `personal-portfolio` (Web Portfolio lama).
+- Tambahan 8 proyek pilihan: `plasvora-app`, `plasvora-landing`, `ziemarket`, `ziesocial`, `pos-kasir`, `kedai-senja`, `buku-tamu`, `personal-notes`.
 
-Tidak ada CV yang tersedia, jadi tombol unduh CV tidak ditampilkan. Kontak memakai alamat email publik terbaru dari profil GitHub. Tidak ada LinkedIn yang ditambahkan karena tidak ditemukan pada sumber yang diperiksa.
+Homepage menampilkan proyek `featured` dalam marquee horizontal kontinu tanpa henti berbasis CSS (`ProjectCarousel.vue`, kecepatan konstan ~52 px/detik, tanpa kontrol slider, dengan fallback row scrollable statis saat `prefers-reduced-motion: reduce`), diikuti seksi `Certificates & Learning` (`/#certificates`) beserta tautan `View all certificates`. Halaman `/projects` menampilkan seluruh 11 proyek dengan filter kategori dinamis, dan `/certificates` menjadi arsip lengkap sertifikat dengan pratinjau modal gambar serta empty state ringkas selama belum ada data sertifikat terverifikasi.
 
-## Supabase
+Untuk mengganti placeholder proyek dengan screenshot asli di kemudian hari:
+1. Simpan screenshot ke `public/images/projects/<slug>/cover.webp` (dan opsional `gallery-01.webp`, `gallery-02.webp`, dst.).
+2. Isi `coverImage: '/images/projects/<slug>/cover.webp'` (dan `gallery: [...]` jika ada) pada entri proyek terkait di `app/data/portfolio.js`.
 
-Tanpa kredensial, situs memakai `app/data/portfolio.js`. Koneksi membaca tabel `projects` dan `skills` ketika kedua variabel berikut tersedia:
+Tidak ada CV yang tersedia, jadi tombol unduh CV tidak ditampilkan. Kontak memakai alamat email terverifikasi `hafizhmaulanayusuf6@gmail.com`. Tidak ada LinkedIn yang ditambahkan karena tidak ditemukan pada sumber yang diperiksa.
+
+## Supabase & Admin Dashboard
+
+Tanpa kredensial, situs memakai fallback lokal `app/data/portfolio.js` (11 proyek, 14 teknologi, 2 pengalaman, sertifikat kosong). Ketika kedua variabel lingkungan berikut tersedia, situs publik membaca konten berstatus `is_published = true` langsung dari Supabase melalui `/api/portfolio` (dan menghormati tabel kosong yang sah tanpa menimpanya secara diam-diam dengan data lokal):
 
 ```env
-SUPABASE_URL=
-SUPABASE_PUBLISHABLE_KEY=
+NUXT_PUBLIC_SUPABASE_URL=
+NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-Salin `.env.example` menjadi `.env`, lalu isi dengan Project URL dan publishable key dari Supabase. Publishable key boleh digunakan di klien sesuai pola Supabase. Jangan masukkan secret key atau service-role key ke aplikasi publik.
+(Alias `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` juga tetap didukung di `nuxt.config.ts`.)
 
-Jalankan `supabase/schema.sql` melalui SQL Editor Supabase, lalu jalankan `supabase/seed.sql` bila ingin mengisi contoh proyek dan skill yang bersumber dari portofolio. Row Level Security membatasi pembacaan pada konten yang diterbitkan atau ditampilkan. Hak tulis publik dicabut.
+### Dashboard Admin (`/admin`)
 
-Supabase belum tersambung atau diuji karena kredensial tidak tersedia. Jika kueri gagal, aplikasi menampilkan konten lokal dan pesan status.
+- **Autentikasi**: Login email & password di `/admin/login` berbasis cookie `HttpOnly` SSR dengan verifikasi server-side terhadap `auth.users` dan allowlist `public.admin_users`. Tidak ada registrasi publik dan tidak ada auto-promosi admin.
+- **Modul CRUD**: Overview (`/admin`), Projects (`/admin/projects`), Certificates (`/admin/certificates`), Skills (`/admin/skills`), Technologies (`/admin/technologies`), dan Experiences (`/admin/experiences`).
+- **Migrasi & Keamanan**:
+  - Jalankan `supabase/migrations/001_portfolio_content_tables.sql` sampai `004_portfolio_initial_data.sql` berurutan di Supabase SQL Editor (semua migrasi bersifat aditif dan non-destruktif; `004` memakai `on conflict do nothing`).
+  - Uji kebijakan RLS menggunakan `supabase/tests/portfolio_rls.test.sql` (berjalan dalam `BEGIN ... ROLLBACK`).
+  - Ikuti `supabase/ADMIN_SETUP.md` untuk membuat akun admin dan mendaftarkan UUID ke `public.admin_users`.
+  - Ikuti `supabase/STORAGE_SETUP.md` untuk arsitektur dua bucket (`portfolio-public` untuk aset terbit dan `portfolio-private` untuk draft dengan signed URL dan promosi otomatis saat dipublikasikan).
 
 ## Deploy ke Vercel
 
 1. Buat repository GitHub dan push kode secara manual.
 2. Import repository tersebut ke Vercel.
 3. Biarkan Vercel mendeteksi Nuxt. Build command adalah `npm run build`.
-4. Tambahkan `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` di pengaturan environment Vercel hanya setelah proyek Supabase tersedia.
-5. Deploy preview, periksa kedua route, lalu atur domain khusus bila dibutuhkan.
+4. Tambahkan `NUXT_PUBLIC_SUPABASE_URL` dan `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` di pengaturan Environment Variables Vercel setelah migrasi Supabase dan `admin_users` selesai dijalankan.
+5. Deploy preview, uji halaman publik dan `/admin/login`, lalu atur domain khusus bila dibutuhkan.
 
 Deployment belum dilakukan. Tidak ada konfigurasi DNS atau akun eksternal yang diubah.
 

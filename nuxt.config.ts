@@ -1,8 +1,22 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
-  devtools: { enabled: true },
-  css: ['~/assets/css/main.css'],
+  // Opt-in via NUXT_DEVTOOLS=true to avoid floating dev overlays during normal viewing
+  devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
+  css: ['~/assets/css/main.css', '~/assets/css/admin.css'],
+  routeRules: {
+    '/admin/**': {
+      ssr: true,
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+      },
+    },
+    '/api/admin/**': {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+      },
+    },
+  },
   runtimeConfig: {
     public: {
       supabaseUrl: process.env.NUXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '',
