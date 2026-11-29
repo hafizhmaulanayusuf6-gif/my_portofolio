@@ -17,6 +17,23 @@ export const portfolioData = {
       { label: 'Instagram', href: 'https://www.instagram.com/hafizhmaulanayusuf_/' },
       { label: 'TikTok', href: 'https://www.tiktok.com/@fizzz_159' },
     ],
+    socialContacts: {
+      linkedin: {
+        name: 'LinkedIn',
+        icon: 'linkedin',
+        href: 'https://www.linkedin.com/in/hafizh-maulana-yusuf-98ba16417/',
+        actionLabel: 'Connect on LinkedIn',
+        supportingText: 'Connect with me professionally',
+      },
+      whatsapp: {
+        name: 'WhatsApp',
+        icon: 'whatsapp',
+        href: 'https://wa.me/qr/OI7H555BK3N4M1?s=v',
+        phone: '+62 895-0227-8388',
+        actionLabel: 'Message me on WhatsApp',
+        supportingText: 'Message me on WhatsApp',
+      },
+    },
   },
   skills: [
     { name: 'Dart', icon: 'dart' },

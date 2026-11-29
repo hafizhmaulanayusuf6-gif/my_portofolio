@@ -70,23 +70,6 @@ const competencySkills = computed(() => {
   return (content.value.skills || []).filter((item) => Boolean(item?.name));
 });
 
-function formatExperiencePeriod(item) {
-  const fmt = (raw) => {
-    if (!raw) return '';
-    const d = new Date(raw);
-    if (Number.isNaN(d.getTime())) return raw;
-    return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(d);
-  };
-  const start = fmt(item.startDate);
-  const end = item.isCurrent ? 'Present' : fmt(item.endDate);
-  const parts = [];
-  if (start && end) parts.push(`${start} to ${end}`);
-  else if (start) parts.push(start);
-  else if (item.isCurrent) parts.push('Current');
-  if (item.location) parts.push(item.location);
-  return parts.join(' · ');
-}
-
 useSeoMeta({
   title: 'Hafizh Maulana Yusuf | Developer Portfolio',
   description: 'Explore the projects, skills, and learning journey of Hafizh Maulana Yusuf, a software development student.',
@@ -116,16 +99,18 @@ useSeoMeta({
         </div>
 
         <figure class="hero-portrait-wrap">
-          <div class="hero-portrait-frame">
-            <img
-              class="hero-portrait"
-              :src="content.profile.portrait"
-              :alt="content.profile.portraitAlt"
-              width="720"
-              height="1280"
-              fetchpriority="high"
-              decoding="async"
-            >
+          <div class="hero-portrait-stage">
+            <div class="hero-portrait-frame">
+              <img
+                class="hero-portrait"
+                :src="content.profile.portrait"
+                :alt="content.profile.portraitAlt"
+                width="720"
+                height="1280"
+                fetchpriority="high"
+                decoding="async"
+              >
+            </div>
           </div>
           <figcaption class="portrait-caption">
             <span>{{ content.profile.location }}</span>
@@ -136,19 +121,21 @@ useSeoMeta({
     </section>
 
     <section id="about" class="section section-soft" aria-labelledby="about-title">
-      <div class="container about-grid" data-reveal>
-        <figure class="about-photo-frame">
-          <img
-            class="about-photo"
-            :src="content.profile.aboutImage"
-            :alt="content.profile.aboutImageAlt"
-            width="780"
-            height="1040"
-            loading="lazy"
-            decoding="async"
-          >
-        </figure>
-        <div class="about-copy">
+      <div class="container about-grid">
+        <div class="about-photo-stage" data-reveal="from-left">
+          <figure class="about-photo-frame">
+            <img
+              class="about-photo"
+              :src="content.profile.aboutImage"
+              :alt="content.profile.aboutImageAlt"
+              width="780"
+              height="1040"
+              loading="lazy"
+              decoding="async"
+            >
+          </figure>
+        </div>
+        <div class="about-copy" data-reveal style="--reveal-delay: 135ms;">
           <div class="section-heading about-heading">
             <p class="section-kicker">A little about me</p>
             <h2 id="about-title">About me</h2>
@@ -294,23 +281,7 @@ useSeoMeta({
           <h3>No experience entries yet.</h3>
           <p>Published learning and work experiences will appear here.</p>
         </div>
-        <ol v-else class="experience-list">
-          <li
-            v-for="(item, index) in content.experience"
-            :key="item.id || item.title"
-            class="experience-item"
-            data-reveal
-            :style="{ '--reveal-delay': `${index * 80}ms` }"
-          >
-            <span class="experience-index">{{ String(index + 1).padStart(2, '0') }}</span>
-            <div class="experience-content">
-              <h3>{{ item.title }}</h3>
-              <p v-if="item.organization" class="experience-org">{{ item.organization }}</p>
-              <p v-if="formatExperiencePeriod(item)" class="experience-period">{{ formatExperiencePeriod(item) }}</p>
-              <p class="experience-desc">{{ item.description }}</p>
-            </div>
-          </li>
-        </ol>
+        <SectionsExperienceTimeline v-else :items="content.experience" />
       </div>
     </section>
 
@@ -338,15 +309,56 @@ useSeoMeta({
     </section>
 
     <section id="contact" class="contact-section" aria-labelledby="contact-title">
-      <div class="container contact-grid" data-reveal>
-        <div class="contact-copy">
-          <p class="section-kicker">Contact</p>
-          <h2 id="contact-title">Have a project in mind?</h2>
-          <p>I'm open to meeting people, exchanging ideas, and learning through collaborative work.</p>
+      <div class="container contact-stack" data-reveal>
+        <div class="contact-grid">
+          <div class="contact-copy">
+            <p class="section-kicker">Contact</p>
+            <h2 id="contact-title">Have a project in mind?</h2>
+            <p>I'm open to meeting people, exchanging ideas, and learning through collaborative work.</p>
+          </div>
+          <div class="contact-actions">
+            <a class="contact-action" :href="`mailto:${content.profile.email}`">Email Hafizh</a>
+            <a class="contact-email-link" :href="`mailto:${content.profile.email}`">{{ content.profile.email }}</a>
+          </div>
         </div>
-        <div class="contact-actions">
-          <a class="contact-action" :href="`mailto:${content.profile.email}`">Email Hafizh</a>
-          <a class="contact-email-link" :href="`mailto:${content.profile.email}`">{{ content.profile.email }}</a>
+
+        <div class="contact-channels" aria-label="Direct social contact methods">
+          <a
+            class="contact-channel"
+            data-social-link="linkedin"
+            :href="content.profile.socialContacts.linkedin.href"
+            target="_blank"
+            rel="noopener noreferrer"
+            :aria-label="content.profile.socialContacts.linkedin.actionLabel"
+          >
+            <span class="contact-channel-icon">
+              <SocialIcon name="linkedin" />
+            </span>
+            <span class="contact-channel-body">
+              <span class="contact-channel-title">{{ content.profile.socialContacts.linkedin.name }}</span>
+              <span class="contact-channel-sub">{{ content.profile.socialContacts.linkedin.supportingText }}</span>
+            </span>
+          </a>
+
+          <a
+            class="contact-channel"
+            data-social-link="whatsapp"
+            :href="content.profile.socialContacts.whatsapp.href"
+            target="_blank"
+            rel="noopener noreferrer"
+            :aria-label="`${content.profile.socialContacts.whatsapp.actionLabel} (${content.profile.socialContacts.whatsapp.phone})`"
+          >
+            <span class="contact-channel-icon">
+              <SocialIcon name="whatsapp" />
+            </span>
+            <span class="contact-channel-body">
+              <span class="contact-channel-title">
+                {{ content.profile.socialContacts.whatsapp.name }}
+                <span class="contact-channel-phone">{{ content.profile.socialContacts.whatsapp.phone }}</span>
+              </span>
+              <span class="contact-channel-sub">{{ content.profile.socialContacts.whatsapp.supportingText }}</span>
+            </span>
+          </a>
         </div>
       </div>
     </section>
