@@ -1,4 +1,6 @@
 <script setup>
+import { convertImageToWebp, formatByteSize } from '~/utils/imageToWebp.js';
+
 const props = defineProps({
   label: { type: String, required: true },
   hint: { type: String, default: '' },
@@ -6,6 +8,7 @@ const props = defineProps({
   slug: { type: String, default: 'item' },
   prefix: { type: String, default: 'file' },
   kind: { type: String, default: 'image' }, // 'image' | 'pdf'
+  preset: { type: String, default: 'default' }, // 'project' | 'certificate' | 'default'
   multiple: { type: Boolean, default: false },
   isPublished: { type: Boolean, default: false },
   modelValue: { type: [String, Array, null], default: null },
@@ -16,7 +19,10 @@ const emit = defineEmits(['update:modelValue', 'update:previewUrl', 'uploaded'])
 
 const inputRef = ref(null);
 const uploading = ref(false);
+const statusPhase = ref(''); // '' | 'converting' | 'uploading'
 const errorMessage = ref('');
+const statusMessage = ref('');
+const failedOriginalFile = ref(null);
 const localPreview = ref(props.previewUrl || '');
 
 watch(() => props.previewUrl, (next) => {
@@ -26,87 +32,141 @@ watch(() => props.previewUrl, (next) => {
 watch(() => props.modelValue, (next) => {
   if (!props.multiple && !next) {
     localPreview.value = '';
+    statusMessage.value = '';
   }
 });
 
 const acceptAttr = computed(() => (
-  props.kind === 'pdf' ? 'application/pdf,.pdf' : 'image/jpeg,image/png,image/webp'
+  props.kind === 'pdf'
+    ? 'application/pdf,.pdf'
+    : 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
 ));
 
 const maxBytes = computed(() => (props.kind === 'pdf' ? 10 * 1024 * 1024 : 5 * 1024 * 1024));
-const maxLabel = computed(() => (props.kind === 'pdf' ? 'PDF up to 10 MB' : 'JPG, PNG, or WEBP up to 5 MB'));
+const maxLabel = computed(() => (
+  props.kind === 'pdf'
+    ? 'PDF up to 10 MB'
+    : 'JPG, PNG, or WEBP (auto-converted to WebP, max 5 MB)'
+));
 
 const galleryItems = computed(() => (
   props.multiple && Array.isArray(props.modelValue) ? props.modelValue : []
 ));
 
-function validateClientFile(file) {
-  const allowed = props.kind === 'pdf'
-    ? ['application/pdf']
-    : ['image/jpeg', 'image/png', 'image/webp'];
-  if (!allowed.includes(file.type)) {
-    return props.kind === 'pdf'
-      ? 'Only PDF files are accepted.'
-      : 'Only JPG, PNG, and WEBP image files are accepted.';
+const busyLabel = computed(() => {
+  if (statusPhase.value === 'converting') return 'Converting to WebP...';
+  if (statusPhase.value === 'uploading') return props.kind === 'pdf' ? 'Uploading PDF...' : 'Uploading WebP...';
+  return '';
+});
+
+function validatePdfFile(file) {
+  if (file.type !== 'application/pdf') {
+    return 'Only PDF files are accepted.';
   }
   if (file.size > maxBytes.value) {
-    return `File exceeds the ${props.kind === 'pdf' ? '10 MB' : '5 MB'} size limit.`;
+    return 'File exceeds the 10 MB size limit.';
   }
   return '';
 }
 
-async function uploadSingleFile(file) {
-  const validationError = validateClientFile(file);
-  if (validationError) throw new Error(validationError);
+async function prepareAndUploadSingleFile(file) {
+  let fileToUpload = file;
+  let conversionInfo = null;
 
+  if (props.kind === 'pdf') {
+    const validationError = validatePdfFile(file);
+    if (validationError) throw new Error(validationError);
+  } else {
+    statusPhase.value = 'converting';
+    conversionInfo = await convertImageToWebp(file, { preset: props.preset });
+    fileToUpload = conversionInfo.file;
+  }
+
+  statusPhase.value = 'uploading';
   const formData = new FormData();
-  formData.append('file', file);
+  formData.append('file', fileToUpload);
   formData.append('folder', props.folder);
   formData.append('slug', props.slug || 'item');
   formData.append('prefix', props.prefix);
   formData.append('kind', props.kind);
   formData.append('isPublished', props.isPublished ? 'true' : 'false');
 
-  return await $fetch('/api/admin/storage/upload', {
+  const res = await $fetch('/api/admin/storage/upload', {
     method: 'POST',
     body: formData,
   });
+
+  return { res, conversionInfo, originalName: file.name };
 }
 
-async function onFileChange(event) {
-  const files = Array.from(event.target?.files || []);
+async function processFiles(files) {
   if (!files.length) return;
 
+  const wasReplacing = !props.multiple && Boolean(props.modelValue);
   errorMessage.value = '';
+  statusMessage.value = '';
+  failedOriginalFile.value = null;
   uploading.value = true;
 
   try {
     if (props.multiple) {
       const next = [...galleryItems.value];
+      let totalOutputBytes = 0;
       for (const file of files) {
-        const res = await uploadSingleFile(file);
+        const { res, conversionInfo } = await prepareAndUploadSingleFile(file);
+        totalOutputBytes += conversionInfo?.outputSize || res.bytes || file.size;
         next.push({
           storage_path: res.ref,
           alt_text: '',
           previewUrl: res.previewUrl,
           sort_order: next.length + 1,
+          metaText: conversionInfo
+            ? `${conversionInfo.originalName} -> WebP (${formatByteSize(conversionInfo.outputSize)}, ${conversionInfo.width}x${conversionInfo.height})`
+            : file.name,
         });
       }
       emit('update:modelValue', next);
       emit('uploaded', next);
+      statusMessage.value = `Uploaded ${files.length} WebP image${files.length > 1 ? 's' : ''} (${formatByteSize(totalOutputBytes)} total).`;
     } else {
-      const res = await uploadSingleFile(files[0]);
+      const sourceFile = files[0];
+      const { res, conversionInfo, originalName } = await prepareAndUploadSingleFile(sourceFile);
       localPreview.value = res.previewUrl || '';
       emit('update:modelValue', res.ref);
       emit('update:previewUrl', res.previewUrl || '');
       emit('uploaded', res);
+
+      if (props.kind === 'pdf') {
+        const sizeLabel = formatByteSize(res.bytes || sourceFile.size);
+        statusMessage.value = wasReplacing
+          ? `Replaced PDF with ${originalName} (${sizeLabel}).`
+          : `Uploaded PDF: ${originalName} (${sizeLabel}).`;
+      } else if (conversionInfo) {
+        const prefix = conversionInfo.converted ? 'Converted to WebP' : 'Verified WebP';
+        const sizeLabel = formatByteSize(conversionInfo.outputSize);
+        const dimLabel = `${conversionInfo.width}x${conversionInfo.height}`;
+        const replaceNote = wasReplacing ? ' (replaced previous image)' : '';
+        statusMessage.value = `${prefix}: ${sizeLabel} (${dimLabel}) from ${originalName}${replaceNote}.`;
+      }
     }
   } catch (err) {
+    failedOriginalFile.value = files[0] || null;
     errorMessage.value = extractApiError(err, err?.message || 'Upload failed. Please try again.');
   } finally {
     uploading.value = false;
+    statusPhase.value = '';
     if (inputRef.value) inputRef.value.value = '';
   }
+}
+
+async function onFileChange(event) {
+  const files = Array.from(event.target?.files || []);
+  await processFiles(files);
+}
+
+async function retryFailedFile() {
+  if (!failedOriginalFile.value) return;
+  await processFiles([failedOriginalFile.value]);
 }
 
 function triggerPicker() {
@@ -115,6 +175,9 @@ function triggerPicker() {
 
 function removeSingle() {
   localPreview.value = '';
+  statusMessage.value = '';
+  errorMessage.value = '';
+  failedOriginalFile.value = null;
   emit('update:modelValue', null);
   emit('update:previewUrl', '');
 }
@@ -190,7 +253,7 @@ function updateAltText(index, value) {
             :disabled="uploading"
             @click="triggerPicker"
           >
-            {{ uploading ? 'Uploading...' : 'Replace' }}
+            {{ uploading ? busyLabel : 'Replace' }}
           </button>
           <button
             class="admin-btn admin-btn-ghost admin-btn-sm"
@@ -210,7 +273,7 @@ function updateAltText(index, value) {
           :disabled="uploading"
           @click="triggerPicker"
         >
-          {{ uploading ? 'Uploading...' : `Upload ${kind === 'pdf' ? 'PDF' : 'image'}` }}
+          {{ uploading ? busyLabel : `Upload ${kind === 'pdf' ? 'PDF' : 'image'}` }}
         </button>
         <p class="admin-field-hint">{{ maxLabel }}</p>
       </div>
@@ -233,6 +296,7 @@ function updateAltText(index, value) {
             height="100"
           >
           <div class="admin-gallery-meta">
+            <p v-if="item.metaText" class="admin-field-hint">{{ item.metaText }}</p>
             <label class="admin-label-sm" :for="`gallery-alt-${index}`">Alt text</label>
             <input
               :id="`gallery-alt-${index}`"
@@ -278,12 +342,26 @@ function updateAltText(index, value) {
           :disabled="uploading"
           @click="triggerPicker"
         >
-          {{ uploading ? 'Uploading gallery image...' : 'Add gallery images' }}
+          {{ uploading ? busyLabel : 'Add gallery images' }}
         </button>
         <p class="admin-field-hint">{{ maxLabel }}. Upload one or more screenshots.</p>
       </div>
     </template>
 
-    <p v-if="errorMessage" class="admin-field-error" role="alert">{{ errorMessage }}</p>
+    <p v-if="uploading && busyLabel" class="admin-upload-status" role="status">{{ busyLabel }}</p>
+    <p v-else-if="statusMessage" class="admin-upload-status is-success" role="status">{{ statusMessage }}</p>
+
+    <div v-if="errorMessage" class="admin-upload-error-row" role="alert">
+      <p class="admin-field-error">{{ errorMessage }}</p>
+      <button
+        v-if="failedOriginalFile"
+        class="admin-btn admin-btn-secondary admin-btn-sm"
+        type="button"
+        :disabled="uploading"
+        @click="retryFailedFile"
+      >
+        Retry {{ failedOriginalFile.name }}
+      </button>
+    </div>
   </div>
 </template>

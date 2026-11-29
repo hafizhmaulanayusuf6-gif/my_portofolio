@@ -173,11 +173,12 @@ function onSubmit() {
         v-model="form.image_path"
         v-model:preview-url="imagePreviewUrl"
         label="Certificate preview image"
-        hint="JPG, PNG, or WEBP up to 5 MB. Shown on certificate cards and full-size modal."
+        hint="JPG, PNG, or WEBP normalized to high-detail WebP (max 2400px, 5 MB) to preserve certificate text readability."
         folder="certificates"
         :slug="form.slug || form.title || 'certificate'"
         prefix="image"
         kind="image"
+        preset="certificate"
         :is-published="form.is_published"
       />
 

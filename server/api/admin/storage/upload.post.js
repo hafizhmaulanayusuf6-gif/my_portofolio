@@ -5,6 +5,7 @@ import {
   PRIVATE_BUCKET,
   PUBLIC_BUCKET,
   resolvePublicAssetUrl,
+  validateHexColor,
   validateUploadBuffer,
 } from '../../../utils/adminHelpers.js';
 
@@ -31,21 +32,32 @@ export default defineEventHandler(async (event) => {
   const prefix = getField('prefix', 'file');
   const kind = getField('kind', 'image');
   const isPublished = getField('isPublished', 'false') === 'true';
+  const fillColor = getField('color', '') ? validateHexColor(getField('color', '')) : null;
 
-  const detected = validateUploadBuffer(filePart.data, filePart.type, kind);
+  // Restrict SVG uploads strictly to the technologies icon folder
+  if (kind === 'svg' && folder !== 'technologies') {
+    throw createError({ statusCode: 400, statusMessage: 'SVG uploads are only permitted for technology icons.' });
+  }
+
+  const detected = validateUploadBuffer(filePart.data, filePart.type, kind, { fillColor });
+  const uploadPayload = detected.sanitizedBuffer || filePart.data;
   const bucket = isPublished ? PUBLIC_BUCKET : PRIVATE_BUCKET;
   const objectKey = buildStorageObjectKey(folder, slug, prefix, detected.ext);
 
   const { error } = await supabase.storage
     .from(bucket)
-    .upload(objectKey, filePart.data, {
+    .upload(objectKey, uploadPayload, {
       contentType: detected.mime,
+      cacheControl: '31536000',
       upsert: false,
     });
 
   if (error) {
     if (import.meta.dev) console.error('[storage-upload]', error.message);
-    throw createError({ statusCode: 500, statusMessage: 'Could not upload file to Supabase Storage.' });
+    const hint = detected.isSvg && /mime|content.?type/i.test(error.message || '')
+      ? ' Apply migration 005_technology_svg_assets.sql to allow image/svg+xml in Storage.'
+      : '';
+    throw createError({ statusCode: 500, statusMessage: `Could not upload file to Supabase Storage.${hint}` });
   }
 
   const ref = `${isPublished ? 'public' : 'private'}:${objectKey}`;
@@ -61,6 +73,8 @@ export default defineEventHandler(async (event) => {
     previewUrl,
     mime: detected.mime,
     ext: detected.ext,
+    bytes: detected.bytes ?? uploadPayload.length,
     isPdf: detected.isPdf,
+    isSvg: Boolean(detected.isSvg),
   };
 });

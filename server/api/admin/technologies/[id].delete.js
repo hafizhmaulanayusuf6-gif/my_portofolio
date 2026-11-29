@@ -1,6 +1,6 @@
 import { createError, getQuery, getRouterParam } from 'h3';
 import { requirePortfolioAdmin } from '../../../utils/supabase.js';
-import { deleteStorageRefs, handleSupabaseError } from '../../../utils/adminHelpers.js';
+import { handleSupabaseError, safeDeleteStorageRefs } from '../../../utils/adminHelpers.js';
 
 export default defineEventHandler(async (event) => {
   const { supabase } = await requirePortfolioAdmin(event);
@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (existing.icon_url) {
-    await deleteStorageRefs(supabase, [existing.icon_url]);
+    await safeDeleteStorageRefs(supabase, [existing.icon_url]);
   }
 
   return {

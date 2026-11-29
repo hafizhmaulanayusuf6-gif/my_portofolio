@@ -3,9 +3,10 @@ import { requirePortfolioAdmin } from '../../../utils/supabase.js';
 import {
   cleanNullableString,
   cleanString,
-  deleteStorageRefs,
   handleSupabaseError,
+  safeDeleteStorageRefs,
   syncAssetVisibility,
+  syncTechnologyIconsVisibility,
   toInt,
   validateOptionalUrl,
   validateSlug,
@@ -18,13 +19,15 @@ export default defineEventHandler(async (event) => {
 
   const existingRes = await supabase
     .from('projects')
-    .select('*, project_images ( id, storage_path, alt_text, sort_order )')
+    .select('*, project_images ( id, storage_path, alt_text, sort_order ), project_technologies ( technology_id )')
     .eq('id', id)
     .maybeSingle();
 
   if (existingRes.error) handleSupabaseError(existingRes.error, 'Could not load existing project.');
   const existing = existingRes.data;
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Project not found.' });
+
+  const oldTechIds = (existing.project_technologies || []).map((row) => row.technology_id).filter(Boolean);
 
   const isQuickPatch = body?.quickPatch === true;
   const isPublished = body?.is_published !== undefined ? Boolean(body.is_published) : Boolean(existing.is_published);
@@ -59,6 +62,10 @@ export default defineEventHandler(async (event) => {
 
     for (const img of updatedGallery) {
       await supabase.from('project_images').update({ storage_path: img.storage_path }).eq('id', img.id);
+    }
+
+    if (oldTechIds.length) {
+      await syncTechnologyIconsVisibility(supabase, oldTechIds);
     }
 
     return { item: updated };
@@ -157,7 +164,12 @@ export default defineEventHandler(async (event) => {
   const retainedRefs = new Set([syncedCover, ...syncedGallery.map((img) => img.storage_path)].filter(Boolean));
   const staleRefs = [oldCover, ...oldGalleryPaths].filter((ref) => ref && !retainedRefs.has(ref));
   if (staleRefs.length) {
-    await deleteStorageRefs(supabase, staleRefs);
+    await safeDeleteStorageRefs(supabase, staleRefs);
+  }
+
+  const affectedTechIds = [...new Set([...oldTechIds, ...techIds])];
+  if (affectedTechIds.length) {
+    await syncTechnologyIconsVisibility(supabase, affectedTechIds);
   }
 
   return { item: updated };

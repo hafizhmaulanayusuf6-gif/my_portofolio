@@ -2,7 +2,7 @@ export const portfolioData = {
   profile: {
     name: 'Hafizh Maulana Yusuf',
     shortName: 'Hafizh',
-    role: 'Front-end developer and software development student',
+    role: 'Full Stack Developer and Software Development Student',
     introduction: 'I enjoy building things and learning through hands-on practice.',
     about: 'I am Hafizh, a software development student from Cianjur, Indonesia. I enjoy creating things and learning through hands-on practice.',
     currentFocus: 'Currently learning Flutter.',

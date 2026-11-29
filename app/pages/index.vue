@@ -189,7 +189,7 @@ useSeoMeta({
               >
                 <h3 class="skill-group-title">{{ group.label }}</h3>
                 <ul class="skills-list" :aria-label="`${group.label} skills`">
-                  <li v-for="tech in group.items" :key="tech.id || tech.name" class="skill-item">
+                  <li v-for="tech in group.items" :key="tech.id || tech.name" class="skill-item" tabindex="0">
                     <TechIcon
                       :name="tech.icon || ''"
                       :label="tech.name"

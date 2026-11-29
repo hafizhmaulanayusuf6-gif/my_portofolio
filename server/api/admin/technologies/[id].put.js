@@ -3,8 +3,9 @@ import { requirePortfolioAdmin } from '../../../utils/supabase.js';
 import {
   cleanNullableString,
   cleanString,
-  deleteStorageRefs,
   handleSupabaseError,
+  isTechnologyPubliclyVisible,
+  safeDeleteStorageRefs,
   syncAssetVisibility,
   toInt,
   validateHexColor,
@@ -25,7 +26,8 @@ export default defineEventHandler(async (event) => {
   const sortOrder = body?.sort_order !== undefined ? toInt(body.sort_order, existing.sort_order ?? 0) : existing.sort_order;
 
   if (body?.quickPatch === true) {
-    const syncedIconUrl = await syncAssetVisibility(supabase, existing.icon_url, isPublished);
+    const shouldBePublic = await isTechnologyPubliclyVisible(supabase, id, isPublished);
+    const syncedIconUrl = await syncAssetVisibility(supabase, existing.icon_url, shouldBePublic);
     const { data: updated, error } = await supabase
       .from('technologies')
       .update({ is_published: isPublished, sort_order: sortOrder, icon_url: syncedIconUrl })
@@ -69,7 +71,8 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const syncedIconUrl = await syncAssetVisibility(supabase, body?.icon_url, isPublished);
+  const shouldBePublic = await isTechnologyPubliclyVisible(supabase, id, isPublished);
+  const syncedIconUrl = await syncAssetVisibility(supabase, body?.icon_url, shouldBePublic);
 
   const { data: updated, error } = await supabase
     .from('technologies')
@@ -90,7 +93,7 @@ export default defineEventHandler(async (event) => {
   if (error) handleSupabaseError(error, 'Could not update technology.', { entity: 'technology' });
 
   if (existing.icon_url && existing.icon_url !== syncedIconUrl) {
-    await deleteStorageRefs(supabase, [existing.icon_url]);
+    await safeDeleteStorageRefs(supabase, [existing.icon_url]);
   }
 
   return { item: updated };

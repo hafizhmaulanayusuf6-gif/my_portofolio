@@ -1,6 +1,6 @@
 import { createError, getRouterParam } from 'h3';
 import { requirePortfolioAdmin } from '../../../utils/supabase.js';
-import { deleteStorageRefs, handleSupabaseError } from '../../../utils/adminHelpers.js';
+import { handleSupabaseError, safeDeleteStorageRefs, syncTechnologyIconsVisibility } from '../../../utils/adminHelpers.js';
 
 export default defineEventHandler(async (event) => {
   const { supabase } = await requirePortfolioAdmin(event);
@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
 
   const existingRes = await supabase
     .from('projects')
-    .select('id, cover_path, thumbnail_url, project_images ( storage_path )')
+    .select('id, cover_path, thumbnail_url, project_images ( storage_path ), project_technologies ( technology_id )')
     .eq('id', id)
     .maybeSingle();
 
@@ -16,6 +16,7 @@ export default defineEventHandler(async (event) => {
   const existing = existingRes.data;
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Project not found.' });
 
+  const linkedTechIds = (existing.project_technologies || []).map((row) => row.technology_id).filter(Boolean);
   const refsToDelete = [
     existing.cover_path,
     existing.thumbnail_url,
@@ -25,9 +26,12 @@ export default defineEventHandler(async (event) => {
   const { error } = await supabase.from('projects').delete().eq('id', id);
   if (error) handleSupabaseError(error, 'Could not delete project.');
 
-  // Delete Storage files only after DB deletion succeeded
+  // Delete Storage files only after DB deletion succeeded, and demote draft-only tech icons if unlinked
   if (refsToDelete.length) {
-    await deleteStorageRefs(supabase, refsToDelete);
+    await safeDeleteStorageRefs(supabase, refsToDelete);
+  }
+  if (linkedTechIds.length) {
+    await syncTechnologyIconsVisibility(supabase, linkedTechIds);
   }
 
   return { ok: true };

@@ -1,6 +1,4 @@
 <script setup>
-import { TECH_ICON_OPTIONS } from '~/utils/techIcons.js';
-
 const props = defineProps({
   initial: { type: Object, default: null },
   submitting: { type: Boolean, default: false },
@@ -55,12 +53,20 @@ watch(() => form.slug, () => {
   delete fieldErrors.slug;
 });
 
-watch(() => form.icon_name, (nextIcon) => {
-  if (!form.color && nextIcon) {
-    const found = TECH_ICON_OPTIONS.find((opt) => opt.value === nextIcon);
-    if (found) form.color = found.hex;
-  }
+watch(() => form.color, () => {
+  delete fieldErrors.color;
 });
+
+function onIconImported(result) {
+  // When editing an existing record, /api/admin/icons/import already persisted icon fields to DB
+  if (result?.updatedRecord) {
+    const snap = JSON.parse(savedSnapshot.value);
+    snap.icon_name = form.icon_name;
+    snap.icon_url = form.icon_url;
+    snap.color = form.color;
+    savedSnapshot.value = JSON.stringify(snap);
+  }
+}
 
 function validate() {
   Object.keys(fieldErrors).forEach((k) => delete fieldErrors[k]);
@@ -83,7 +89,7 @@ function onSubmit() {
     name: form.name.trim(),
     slug: slugifyClient(form.slug || form.name),
     category: form.category.trim() || 'Other tools',
-    icon_name: form.icon_name || null,
+    icon_name: form.icon_name.trim() || null,
     icon_url: form.icon_url,
     color: form.color.trim() || null,
     is_published: form.is_published,
@@ -104,13 +110,13 @@ function onSubmit() {
       <div class="admin-field-grid">
         <div class="admin-field">
           <label class="admin-label" for="tech-name">Technology name *</label>
-          <input id="tech-name" v-model="form.name" class="admin-input" type="text" placeholder="e.g. Vue 3" required>
+          <input id="tech-name" v-model="form.name" class="admin-input" type="text" placeholder="e.g. Supabase" required>
           <p v-if="fieldErrors.name" class="admin-field-error">{{ fieldErrors.name }}</p>
         </div>
 
         <div class="admin-field">
           <label class="admin-label" for="tech-slug">Slug *</label>
-          <input id="tech-slug" v-model="form.slug" class="admin-input" type="text" placeholder="vue-3" required @input="slugManuallyEdited = true">
+          <input id="tech-slug" v-model="form.slug" class="admin-input" type="text" placeholder="supabase" required @input="slugManuallyEdited = true">
           <p v-if="fieldErrors.slug" class="admin-field-error">{{ fieldErrors.slug }}</p>
         </div>
       </div>
@@ -129,41 +135,49 @@ function onSubmit() {
           <input id="tech-order" v-model.number="form.sort_order" class="admin-input" type="number" min="0" step="1">
         </div>
       </div>
+    </section>
+
+    <section class="admin-form-section">
+      <h2>Brand icon and color</h2>
+
+      <AdminTechnologyIconPicker
+        v-model:icon-name="form.icon_name"
+        v-model:icon-url="form.icon_url"
+        v-model:preview-url="iconPreviewUrl"
+        v-model:color="form.color"
+        :tech-slug="form.slug"
+        :tech-name="form.name"
+        :is-published="form.is_published"
+        :technology-id="props.initial?.id || ''"
+        @imported="onIconImported"
+      />
 
       <div class="admin-field-grid">
         <div class="admin-field">
-          <label class="admin-label" for="tech-icon">Built-in Simple Icon</label>
-          <select id="tech-icon" v-model="form.icon_name" class="admin-select">
-            <option value="">None (use custom upload or text only)</option>
-            <option v-for="opt in TECH_ICON_OPTIONS" :key="opt.value" :value="opt.value">
-              {{ opt.label }} ({{ opt.value }})
-            </option>
-          </select>
+          <label class="admin-label" for="tech-icon-slug">Icon slug (Simple Icons)</label>
+          <input
+            id="tech-icon-slug"
+            v-model="form.icon_name"
+            class="admin-input"
+            type="text"
+            placeholder="Auto-filled when you pick an icon"
+          >
+          <p class="admin-field-hint">Populated automatically from the Simple Icons picker above.</p>
         </div>
 
         <div class="admin-field">
-          <label class="admin-label" for="tech-color">Brand color (optional hex)</label>
-          <input id="tech-color" v-model="form.color" class="admin-input" type="text" placeholder="#4FC08D">
+          <label class="admin-label" for="tech-color">Brand color (optional hex override)</label>
+          <div class="icon-color-input-wrap">
+            <span
+              class="admin-color-swatch icon-color-swatch-box"
+              :style="{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(form.color.trim()) ? form.color.trim() : 'transparent' }"
+              aria-hidden="true"
+            />
+            <input id="tech-color" v-model="form.color" class="admin-input" type="text" placeholder="#3FCF8E">
+          </div>
           <p v-if="fieldErrors.color" class="admin-field-error">{{ fieldErrors.color }}</p>
         </div>
       </div>
-
-      <div v-if="form.icon_name || iconPreviewUrl" class="admin-icon-preview-row">
-        <TechIcon :name="form.icon_name" :label="form.name || 'Preview'" :icon-url="iconPreviewUrl" :color="form.color" />
-        <span>Live icon preview</span>
-      </div>
-
-      <AdminFileUpload
-        v-model="form.icon_url"
-        v-model:preview-url="iconPreviewUrl"
-        label="Optional custom icon image"
-        hint="PNG or WEBP up to 5 MB. Overrides built-in Simple Icon when uploaded."
-        folder="technologies"
-        :slug="form.slug || form.name || 'tech'"
-        prefix="icon"
-        kind="image"
-        :is-published="form.is_published"
-      />
 
       <div class="admin-checkbox-row">
         <label class="admin-checkbox">

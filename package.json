@@ -3,9 +3,10 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "nuxt build",
+    "generate:icons": "node scripts/generate-icon-index.mjs",
+    "build": "node scripts/generate-icon-index.mjs && nuxt build",
     "dev": "nuxt dev",
-    "generate": "nuxt generate",
+    "generate": "node scripts/generate-icon-index.mjs && nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare"
   },
@@ -14,6 +15,7 @@
     "@supabase/supabase-js": "^2.57.0",
     "nuxt": "^4.6.4",
     "simple-icons": "^16.37.0",
+    "svgo": "^4.1.0",
     "vue": "^3.5.45",
     "vue-router": "^5.4.0"
   }

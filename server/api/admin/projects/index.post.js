@@ -5,6 +5,7 @@ import {
   cleanString,
   handleSupabaseError,
   syncAssetVisibility,
+  syncTechnologyIconsVisibility,
   toInt,
   validateOptionalUrl,
   validateSlug,
@@ -91,6 +92,7 @@ export default defineEventHandler(async (event) => {
       .from('project_technologies')
       .insert(techIds.map((technology_id) => ({ project_id: created.id, technology_id })));
     if (relRes.error) handleSupabaseError(relRes.error, 'Project created, but linking technologies failed.');
+    await syncTechnologyIconsVisibility(supabase, techIds);
   }
 
   if (syncedGallery.length) {

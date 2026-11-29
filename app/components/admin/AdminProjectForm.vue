@@ -260,11 +260,12 @@ function onSubmit() {
         v-model="form.cover_path"
         v-model:preview-url="coverPreviewUrl"
         label="Cover image"
-        hint="JPG, PNG, or WEBP up to 5 MB. Draft covers upload to private storage until published."
+        hint="JPG, PNG, or WEBP automatically normalized to WebP (max 1920px, 5 MB). Draft covers stay in private storage until published."
         folder="projects"
         :slug="form.slug || form.title || 'project'"
         prefix="cover"
         kind="image"
+        preset="project"
         :is-published="form.is_published"
       />
 
@@ -282,11 +283,12 @@ function onSubmit() {
       <AdminFileUpload
         v-model="form.gallery"
         label="Gallery images"
-        hint="Optional additional screenshots. Reorder or remove any time."
+        hint="Optional additional screenshots (auto-converted to WebP, max 1920px). Reorder or remove any time."
         folder="projects"
         :slug="form.slug || form.title || 'project'"
         prefix="gallery"
         kind="image"
+        preset="project"
         multiple
         :is-published="form.is_published"
       />

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createError } from 'h3';
+import { sanitizeAndOptimizeSvg } from './svgSanitizer.js';
 
 export const PUBLIC_BUCKET = 'portfolio-public';
 export const PRIVATE_BUCKET = 'portfolio-private';
@@ -100,52 +101,59 @@ export function resolvePublicAssetUrl(ref, supabaseUrl) {
   return `${supabaseUrl}/storage/v1/object/public/${PUBLIC_BUCKET}/${encodedKey}`;
 }
 
-export function validateUploadBuffer(buffer, declaredMime, kind) {
+export function validateUploadBuffer(buffer, declaredMime, kind, options = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     throw createError({ statusCode: 400, statusMessage: 'Uploaded file is empty.' });
   }
 
-  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-  const isPng = buffer.length >= 8
-    && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47
-    && buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a;
+  if (kind === 'svg') {
+    if (declaredMime && !['image/svg+xml', 'text/xml', 'application/xml', 'text/plain', 'application/octet-stream'].includes(declaredMime.toLowerCase())) {
+      throw createError({ statusCode: 400, statusMessage: 'Only SVG files (image/svg+xml) are allowed for technology icons.' });
+    }
+    const optimized = sanitizeAndOptimizeSvg(buffer, { fillColor: options.fillColor || null });
+    return {
+      mime: 'image/svg+xml',
+      ext: 'svg',
+      isPdf: false,
+      isSvg: true,
+      sanitizedBuffer: optimized.buffer,
+      bytes: optimized.bytes,
+    };
+  }
+
   const isWebp = buffer.length >= 12
     && buffer.subarray(0, 4).toString('ascii') === 'RIFF'
     && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
   const isPdf = buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 
-  let detected = null;
-  if (isJpeg) detected = { mime: 'image/jpeg', ext: 'jpg', isPdf: false };
-  else if (isPng) detected = { mime: 'image/png', ext: 'png', isPdf: false };
-  else if (isWebp) detected = { mime: 'image/webp', ext: 'webp', isPdf: false };
-  else if (isPdf) detected = { mime: 'application/pdf', ext: 'pdf', isPdf: true };
+  if (kind === 'pdf') {
+    if (!isPdf) {
+      throw createError({ statusCode: 400, statusMessage: 'Only valid PDF documents are allowed for this field.' });
+    }
+    if (buffer.length > MAX_PDF_BYTES) {
+      throw createError({ statusCode: 400, statusMessage: 'PDF exceeds the 10 MB size limit.' });
+    }
+    if (declaredMime && declaredMime.toLowerCase() !== 'application/pdf') {
+      throw createError({ statusCode: 400, statusMessage: 'Unsupported MIME type for PDF upload.' });
+    }
+    return { mime: 'application/pdf', ext: 'pdf', isPdf: true, isSvg: false, bytes: buffer.length };
+  }
 
-  if (!detected) {
+  // Newly uploaded raster images must arrive normalized to valid WebP (verified by RIFF....WEBP magic bytes)
+  if (!isWebp) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'Unsupported file content. Allowed formats are JPG, PNG, WEBP, and PDF.',
+      statusMessage: 'Uploaded raster images must be valid WebP files. Please retry conversion before uploading.',
     });
   }
-
-  if (kind === 'image' && detected.isPdf) {
-    throw createError({ statusCode: 400, statusMessage: 'Only JPG, PNG, or WEBP images are allowed for this field.' });
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    throw createError({ statusCode: 400, statusMessage: 'WebP image exceeds the 5 MB size limit.' });
   }
-  if (kind === 'pdf' && !detected.isPdf) {
-    throw createError({ statusCode: 400, statusMessage: 'Only PDF documents are allowed for this field.' });
-  }
-
-  const maxBytes = detected.isPdf ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
-  if (buffer.length > maxBytes) {
-    const mb = detected.isPdf ? 10 : 5;
-    throw createError({ statusCode: 400, statusMessage: `File exceeds the ${mb} MB size limit.` });
+  if (declaredMime && declaredMime.toLowerCase() !== 'image/webp') {
+    throw createError({ statusCode: 400, statusMessage: 'Uploaded image MIME type must be image/webp.' });
   }
 
-  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
-  if (declaredMime && !allowedMimes.includes(declaredMime.toLowerCase())) {
-    throw createError({ statusCode: 400, statusMessage: 'Unsupported file MIME type.' });
-  }
-
-  return detected;
+  return { mime: 'image/webp', ext: 'webp', isPdf: false, isSvg: false, bytes: buffer.length };
 }
 
 export function buildStorageObjectKey(folder, slug, prefix, ext) {
@@ -161,6 +169,17 @@ export function buildStorageObjectKey(folder, slug, prefix, ext) {
     return `${safeFolder}/${safeSlug}/gallery/${stamp}-${suffix}.${ext}`;
   }
   return `${safeFolder}/${safeSlug}/${safePrefix}-${stamp}-${suffix}.${ext}`;
+}
+
+function inferContentTypeFromKey(key, fallbackType) {
+  if (fallbackType && fallbackType !== 'application/octet-stream') return fallbackType;
+  const lower = String(key || '').toLowerCase();
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return fallbackType || undefined;
 }
 
 export async function syncAssetVisibility(supabase, ref, isPublished) {
@@ -179,11 +198,12 @@ export async function syncAssetVisibility(supabase, ref, isPublished) {
   }
 
   const arrayBuffer = await downloadRes.data.arrayBuffer();
-  const contentType = downloadRes.data.type || undefined;
+  const contentType = inferContentTypeFromKey(parsed.key, downloadRes.data.type);
   const uploadRes = await supabase.storage
     .from(targetBucket)
     .upload(parsed.key, Buffer.from(arrayBuffer), {
       contentType,
+      cacheControl: '31536000',
       upsert: true,
     });
 
@@ -194,6 +214,74 @@ export async function syncAssetVisibility(supabase, ref, isPublished) {
   // Old object is removed only after copy to target bucket succeeded
   await supabase.storage.from(parsed.bucket).remove([parsed.key]);
   return `${targetPrefix}${parsed.key}`;
+}
+
+export async function isTechnologyPubliclyVisible(supabase, technologyId, isTechPublished) {
+  if (isTechPublished) return true;
+  if (!technologyId) return false;
+
+  const { data, error } = await supabase
+    .from('project_technologies')
+    .select('project_id, projects!inner ( is_published )')
+    .eq('technology_id', technologyId)
+    .eq('projects.is_published', true)
+    .limit(1);
+
+  if (error) return false;
+  return Array.isArray(data) && data.length > 0;
+}
+
+export async function syncTechnologyIconsVisibility(supabase, technologyIds) {
+  const uniqueIds = [...new Set((technologyIds || []).map((id) => String(id)).filter(Boolean))];
+  if (!uniqueIds.length) return;
+
+  const { data: techs, error } = await supabase
+    .from('technologies')
+    .select('id, icon_url, is_published')
+    .in('id', uniqueIds);
+
+  if (error || !Array.isArray(techs)) return;
+
+  for (const tech of techs) {
+    if (!tech.icon_url) continue;
+    const parsed = parseAssetRef(tech.icon_url);
+    if (!parsed || parsed.type !== 'storage') continue;
+
+    const shouldBePublic = await isTechnologyPubliclyVisible(supabase, tech.id, Boolean(tech.is_published));
+    const syncedRef = await syncAssetVisibility(supabase, tech.icon_url, shouldBePublic);
+    if (syncedRef && syncedRef !== tech.icon_url) {
+      await supabase.from('technologies').update({ icon_url: syncedRef }).eq('id', tech.id);
+    }
+  }
+}
+
+export async function safeDeleteStorageRefs(supabase, refs) {
+  const candidates = [...new Set((refs || []).filter(Boolean))];
+  if (!candidates.length) return;
+
+  const unused = [];
+  for (const ref of candidates) {
+    const parsed = parseAssetRef(ref);
+    if (!parsed || parsed.type !== 'storage') continue;
+
+    const [techRes, projRes, galleryRes, certRes] = await Promise.all([
+      supabase.from('technologies').select('id').eq('icon_url', ref).limit(1),
+      supabase.from('projects').select('id').or(`cover_path.eq.${ref},thumbnail_url.eq.${ref}`).limit(1),
+      supabase.from('project_images').select('id').eq('storage_path', ref).limit(1),
+      supabase.from('certificates').select('id').or(`image_path.eq.${ref},document_path.eq.${ref}`).limit(1),
+    ]);
+
+    const stillReferenced = [techRes, projRes, galleryRes, certRes]
+      .some((res) => !res.error && Array.isArray(res.data) && res.data.length > 0);
+
+    if (!stillReferenced) {
+      unused.push(ref);
+    }
+  }
+
+  if (unused.length) {
+    await deleteStorageRefs(supabase, unused);
+  }
 }
 
 export async function deleteStorageRefs(supabase, refs) {
