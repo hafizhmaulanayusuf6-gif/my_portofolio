@@ -3,6 +3,8 @@ const props = defineProps({
   projects: { type: Array, required: true },
 });
 
+const emit = defineEmits(['select']);
+
 // Calm reading speed (~52 px/s) kept consistent across viewport widths and project counts
 const PIXELS_PER_SECOND = 52;
 
@@ -52,7 +54,7 @@ onBeforeUnmount(() => {
             :key="project.id || index"
             class="marquee-item"
           >
-            <ProjectsProjectCard :project="project" :eager="true" />
+            <ProjectsProjectCard :project="project" :eager="index < 2" @select="emit('select', $event)" />
           </div>
         </div>
 
@@ -62,7 +64,7 @@ onBeforeUnmount(() => {
             :key="`clone-${project.id || index}`"
             class="marquee-item"
           >
-            <ProjectsProjectCard :project="project" :eager="true" />
+            <ProjectsProjectCard :project="project" :eager="false" />
           </div>
         </div>
       </div>

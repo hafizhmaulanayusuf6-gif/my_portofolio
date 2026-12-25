@@ -2,9 +2,53 @@
 import { portfolioData } from '~/data/portfolio.js';
 
 const { data, pending, error } = await usePortfolioData();
+const runtimeConfig = useRuntimeConfig();
 useScrollReveal();
 const content = computed(() => data.value || portfolioData);
 const activeCertificate = ref(null);
+const activeProject = ref(null);
+const emailCopied = ref(false);
+let copyResetTimer = null;
+
+async function copyEmailAddress() {
+  const email = content.value.profile?.email;
+  if (!email || typeof window === 'undefined') return;
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(email);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
+  if (!copied) {
+    try {
+      const helper = document.createElement('textarea');
+      helper.value = email;
+      helper.setAttribute('readonly', '');
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      copied = document.execCommand('copy');
+      document.body.removeChild(helper);
+    } catch {
+      copied = false;
+    }
+  }
+  if (copied) {
+    emailCopied.value = true;
+    clearTimeout(copyResetTimer);
+    copyResetTimer = setTimeout(() => {
+      emailCopied.value = false;
+    }, 2400);
+  }
+}
+
+onBeforeUnmount(() => {
+  clearTimeout(copyResetTimer);
+});
 
 const featuredProjects = computed(() => {
   const published = (content.value.projects || [])
@@ -70,12 +114,22 @@ const competencySkills = computed(() => {
   return (content.value.skills || []).filter((item) => Boolean(item?.name));
 });
 
+const siteUrl = String(runtimeConfig.public?.siteUrl || 'https://fizzdev.vercel.app').replace(/\/+$/, '');
+const ogImageUrl = `${siteUrl}/og-image.png`;
+
 useSeoMeta({
   title: 'Hafizh Maulana Yusuf | Developer Portfolio',
   description: 'Explore the projects, skills, and learning journey of Hafizh Maulana Yusuf, a software development student.',
   ogTitle: 'Hafizh Maulana Yusuf | Developer Portfolio',
   ogDescription: 'A personal portfolio of web projects and software development learning.',
   ogType: 'website',
+  ogUrl: `${siteUrl}/`,
+  ogImage: ogImageUrl,
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  twitterTitle: 'Hafizh Maulana Yusuf | Developer Portfolio',
+  twitterDescription: 'A personal portfolio of web projects and software development learning.',
+  twitterImage: ogImageUrl,
 });
 </script>
 
@@ -161,7 +215,9 @@ useSeoMeta({
             <p>A working list of technologies explored through study and project work. No proficiency scores, just the tools behind the work.</p>
           </div>
           <div class="skills-groups">
-            <p v-if="pending" role="status" class="status-message">Loading skills...</p>
+            <div v-if="pending" class="skeleton-skills" role="status" aria-busy="true" aria-label="Loading skills and technologies">
+              <div v-for="n in 8" :key="n" class="skeleton-block skeleton-pill" />
+            </div>
             <div v-else-if="!groupedTechnologies.length && !competencySkills.length" class="empty-state">
               <h3>No skills have been added yet.</h3>
               <p>Add verified technologies to the portfolio data to show them here.</p>
@@ -176,14 +232,20 @@ useSeoMeta({
               >
                 <h3 class="skill-group-title">{{ group.label }}</h3>
                 <ul class="skills-list" :aria-label="`${group.label} skills`">
-                  <li v-for="tech in group.items" :key="tech.id || tech.name" class="skill-item" tabindex="0">
-                    <TechIcon
-                      :name="tech.icon || ''"
-                      :label="tech.name"
-                      :icon-url="tech.iconUrl || ''"
-                      :color="tech.color || ''"
-                    />
-                    <span>{{ tech.name }}</span>
+                  <li v-for="tech in group.items" :key="tech.id || tech.name">
+                    <NuxtLink
+                      class="skill-item"
+                      :to="{ path: '/projects', query: { tech: tech.name } }"
+                      :aria-label="`Filter projects built with ${tech.name}`"
+                    >
+                      <TechIcon
+                        :name="tech.icon || ''"
+                        :label="tech.name"
+                        :icon-url="tech.iconUrl || ''"
+                        :color="tech.color || ''"
+                      />
+                      <span>{{ tech.name }}</span>
+                    </NuxtLink>
                   </li>
                 </ul>
               </div>
@@ -222,13 +284,22 @@ useSeoMeta({
           <NuxtLink class="text-link" to="/projects">View all projects</NuxtLink>
         </div>
 
-        <p v-if="pending" role="status" class="status-message">Loading projects...</p>
+        <div v-if="pending" class="project-grid project-grid-featured" role="status" aria-busy="true" aria-label="Loading featured projects">
+          <div v-for="n in 2" :key="n" class="skeleton-card">
+            <div class="skeleton-block skeleton-media-project" />
+            <div class="skeleton-card-body">
+              <div class="skeleton-block skeleton-line-sm" />
+              <div class="skeleton-block skeleton-line-lg" />
+              <div class="skeleton-block skeleton-line-md" />
+            </div>
+          </div>
+        </div>
         <div v-else-if="!featuredProjects.length" class="empty-state">
           <h3>No featured projects yet.</h3>
           <p>Publish a verified project to add it to this section.</p>
         </div>
         <div v-else>
-          <ProjectsProjectCarousel :projects="featuredProjects" />
+          <LazyProjectsProjectCarousel hydrate-on-visible :projects="featuredProjects" @select="activeProject = $event" />
         </div>
       </div>
     </section>
@@ -244,7 +315,16 @@ useSeoMeta({
           <NuxtLink class="text-link" to="/certificates">View all certificates</NuxtLink>
         </div>
 
-        <p v-if="pending" role="status" class="status-message">Loading certificates...</p>
+        <div v-if="pending" class="certificates-grid" role="status" aria-busy="true" aria-label="Loading certificates">
+          <div v-for="n in 3" :key="n" class="skeleton-card">
+            <div class="skeleton-block skeleton-media-cert" />
+            <div class="skeleton-card-body">
+              <div class="skeleton-block skeleton-line-sm" />
+              <div class="skeleton-block skeleton-line-lg" />
+              <div class="skeleton-block skeleton-line-md" />
+            </div>
+          </div>
+        </div>
         <div v-else-if="!featuredCertificates.length" class="certificates-empty" data-reveal role="status">
           <div class="certificates-empty-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
@@ -281,7 +361,7 @@ useSeoMeta({
           <h3>No experience entries yet.</h3>
           <p>Published learning and work experiences will appear here.</p>
         </div>
-        <SectionsExperienceTimeline v-else :items="content.experience" />
+        <LazySectionsExperienceTimeline v-else hydrate-on-visible :items="content.experience" />
       </div>
     </section>
 
@@ -318,7 +398,27 @@ useSeoMeta({
           </div>
           <div class="contact-actions">
             <a class="contact-action" :href="`mailto:${content.profile.email}`">Email Hafizh</a>
-            <a class="contact-email-link" :href="`mailto:${content.profile.email}`">{{ content.profile.email }}</a>
+            <div class="contact-email-row">
+              <a class="contact-email-link" :href="`mailto:${content.profile.email}`">{{ content.profile.email }}</a>
+              <button
+                class="contact-copy-btn"
+                type="button"
+                :aria-label="emailCopied ? 'Email address copied' : 'Copy email address'"
+                @click="copyEmailAddress"
+              >
+                <svg v-if="!emailCopied" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="9" y="9" width="11" height="11" rx="1.5" stroke="currentColor" stroke-width="1.8" />
+                  <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>{{ emailCopied ? 'Copied' : 'Copy' }}</span>
+              </button>
+            </div>
+            <span class="visually-hidden" role="status" aria-live="polite">
+              {{ emailCopied ? `Copied ${content.profile.email} to clipboard` : '' }}
+            </span>
           </div>
         </div>
 
@@ -363,7 +463,14 @@ useSeoMeta({
       </div>
     </section>
 
-    <CertificatesCertificateModal
+    <LazyProjectsProjectModal
+      v-if="activeProject"
+      :project="activeProject"
+      @close="activeProject = null"
+    />
+
+    <LazyCertificatesCertificateModal
+      v-if="activeCertificate"
       :certificate="activeCertificate"
       @close="activeCertificate = null"
     />

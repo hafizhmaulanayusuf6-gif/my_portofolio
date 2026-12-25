@@ -1,6 +1,7 @@
 <script setup>
 import { portfolioData } from '~/data/portfolio.js';
 
+const runtimeConfig = useRuntimeConfig();
 const { data, pending, error } = await usePortfolioData();
 useScrollReveal();
 const content = computed(() => data.value || portfolioData);
@@ -14,12 +15,22 @@ const certificates = computed(() => {
     .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
 });
 
+const siteUrl = String(runtimeConfig.public?.siteUrl || 'https://fizzdev.vercel.app').replace(/\/+$/, '');
+const ogImageUrl = `${siteUrl}/og-image.png`;
+
 useSeoMeta({
   title: 'Certificates & Learning | Hafizh Maulana Yusuf',
   description: 'Verified course completions, certificates, and technical learning milestones of Hafizh Maulana Yusuf.',
   ogTitle: 'Certificates & Learning | Hafizh Maulana Yusuf',
   ogDescription: 'Verified course completions, certificates, and technical learning milestones.',
   ogType: 'website',
+  ogUrl: `${siteUrl}/certificates`,
+  ogImage: ogImageUrl,
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  twitterTitle: 'Certificates & Learning | Hafizh Maulana Yusuf',
+  twitterDescription: 'Verified course completions, certificates, and technical learning milestones.',
+  twitterImage: ogImageUrl,
 });
 </script>
 
@@ -40,7 +51,16 @@ useSeoMeta({
         Online portfolio data could not be loaded. Showing saved records instead.
       </p>
 
-      <p v-if="pending" role="status" class="status-message">Loading certificates...</p>
+      <div v-if="pending" class="certificates-grid" role="status" aria-busy="true" aria-label="Loading certificates">
+        <div v-for="n in 3" :key="n" class="skeleton-card">
+          <div class="skeleton-block skeleton-media-cert" />
+          <div class="skeleton-card-body">
+            <div class="skeleton-block skeleton-line-sm" />
+            <div class="skeleton-block skeleton-line-lg" />
+            <div class="skeleton-block skeleton-line-md" />
+          </div>
+        </div>
+      </div>
 
       <div v-else-if="!certificates.length" class="certificates-empty" role="status">
         <div class="certificates-empty-icon" aria-hidden="true">
@@ -70,7 +90,8 @@ useSeoMeta({
       </div>
     </section>
 
-    <CertificatesCertificateModal
+    <LazyCertificatesCertificateModal
+      v-if="activeCertificate"
       :certificate="activeCertificate"
       @close="activeCertificate = null"
     />

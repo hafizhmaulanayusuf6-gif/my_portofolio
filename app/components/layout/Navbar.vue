@@ -5,6 +5,7 @@ const moreButton = ref(null);
 const activeSection = ref('home');
 const isScrolled = ref(false);
 let sectionObserver;
+let scrollRafId = 0;
 
 const desktopLinks = [
   { label: 'Home', to: '/#home', section: 'home' },
@@ -49,16 +50,31 @@ function isItemActive(section) {
 }
 
 function updateScrollState() {
-  isScrolled.value = window.scrollY > 20;
+  const y = window.scrollY;
+  // Hysteresis prevents rapid expand/shrink flicker near the scroll boundary
+  if (!isScrolled.value && y > 48) {
+    isScrolled.value = true;
+  } else if (isScrolled.value && y < 24) {
+    isScrolled.value = false;
+  }
+
   if (route.path !== '/') return;
-  const nearBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 10;
+  const nearBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 10;
   if (nearBottom) {
     activeSection.value = 'contact';
     return;
   }
-  if (window.scrollY <= 16) {
+  if (y <= 16) {
     activeSection.value = 'home';
   }
+}
+
+function scheduleScrollState() {
+  if (scrollRafId) return;
+  scrollRafId = window.requestAnimationFrame(() => {
+    scrollRafId = 0;
+    updateScrollState();
+  });
 }
 
 function observeSections() {
@@ -124,13 +140,17 @@ watch(() => route.path, () => {
 onMounted(() => {
   observeSections();
   updateScrollState();
-  window.addEventListener('scroll', updateScrollState, { passive: true });
+  window.addEventListener('scroll', scheduleScrollState, { passive: true });
   window.addEventListener('keydown', onKeydown);
 });
 
 onBeforeUnmount(() => {
   sectionObserver?.disconnect();
-  window.removeEventListener('scroll', updateScrollState);
+  window.removeEventListener('scroll', scheduleScrollState);
+  if (scrollRafId) {
+    window.cancelAnimationFrame(scrollRafId);
+    scrollRafId = 0;
+  }
   window.removeEventListener('keydown', onKeydown);
 });
 </script>

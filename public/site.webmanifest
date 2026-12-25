@@ -1,0 +1,21 @@
+{
+  "name": "FIZZ.dev | Hafizh Maulana Yusuf",
+  "short_name": "FIZZ.dev",
+  "description": "Personal developer portfolio of Hafizh Maulana Yusuf, full-stack developer and software development student.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFEFC",
+  "theme_color": "#FFFEFC",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
