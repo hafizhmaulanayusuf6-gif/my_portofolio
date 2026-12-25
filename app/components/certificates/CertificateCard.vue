@@ -1,13 +1,21 @@
 <script setup>
+import { safeExternalUrl } from '~/utils/safeUrl.js';
+
 const props = defineProps({
   certificate: { type: Object, required: true },
 });
 
 const emit = defineEmits(['preview']);
+const imageRef = ref(null);
+const imageLoaded = ref(false);
 const imageFailed = ref(false);
 
-const hasImage = computed(() => Boolean(props.certificate.imageUrl) && !imageFailed.value);
-const isPdf = computed(() => props.certificate.fileType === 'pdf' && Boolean(props.certificate.fileUrl));
+const safeImageUrl = computed(() => safeExternalUrl(props.certificate.imageUrl || ''));
+const safeFileUrl = computed(() => safeExternalUrl(props.certificate.fileUrl || ''));
+const safeCredentialUrl = computed(() => safeExternalUrl(props.certificate.credentialUrl || ''));
+
+const hasImage = computed(() => Boolean(safeImageUrl.value) && !imageFailed.value);
+const isPdf = computed(() => props.certificate.fileType === 'pdf' && Boolean(safeFileUrl.value));
 
 const formattedDate = computed(() => {
   if (!props.certificate.issueDate) return '';
@@ -16,14 +24,25 @@ const formattedDate = computed(() => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(date);
 });
 
-watch(() => props.certificate.imageUrl, () => {
+function syncLoadedState() {
+  const img = imageRef.value;
+  if (img && img.complete && img.naturalWidth > 0) {
+    imageLoaded.value = true;
+  }
+}
+
+watch(safeImageUrl, () => {
   imageFailed.value = false;
+  imageLoaded.value = false;
+  nextTick(syncLoadedState);
 });
+
+onMounted(syncLoadedState);
 </script>
 
 <template>
   <article class="certificate-card">
-    <div class="certificate-preview-wrap">
+    <div class="certificate-preview-wrap" :class="{ 'media-skeleton': hasImage, 'is-loaded': imageLoaded }">
       <button
         v-if="hasImage"
         class="certificate-preview-trigger"
@@ -32,13 +51,15 @@ watch(() => props.certificate.imageUrl, () => {
         @click="emit('preview', certificate)"
       >
         <img
+          ref="imageRef"
           class="certificate-image"
-          :src="certificate.imageUrl"
+          :src="safeImageUrl"
           :alt="`${certificate.title} certificate issued by ${certificate.issuer}`"
           width="1200"
           height="848"
           loading="lazy"
           decoding="async"
+          @load="imageLoaded = true"
           @error="imageFailed = true"
         >
       </button>
@@ -62,7 +83,7 @@ watch(() => props.certificate.imageUrl, () => {
         <li v-for="tech in certificate.technologies" :key="tech">{{ tech }}</li>
       </ul>
 
-      <div v-if="hasImage || isPdf || certificate.credentialUrl" class="project-links">
+      <div v-if="hasImage || isPdf || safeCredentialUrl" class="project-links">
         <button
           v-if="hasImage"
           class="certificate-action-btn"
@@ -73,7 +94,7 @@ watch(() => props.certificate.imageUrl, () => {
         </button>
         <a
           v-if="isPdf"
-          :href="certificate.fileUrl"
+          :href="safeFileUrl"
           target="_blank"
           rel="noopener noreferrer"
           :aria-label="`Open ${certificate.title} PDF document`"
@@ -81,8 +102,8 @@ watch(() => props.certificate.imageUrl, () => {
           View PDF
         </a>
         <a
-          v-if="certificate.credentialUrl"
-          :href="certificate.credentialUrl"
+          v-if="safeCredentialUrl"
+          :href="safeCredentialUrl"
           target="_blank"
           rel="noopener noreferrer"
           :aria-label="`Verify ${certificate.title} credential`"

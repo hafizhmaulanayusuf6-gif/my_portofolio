@@ -1,44 +1,57 @@
 // Progressive one-time scroll reveal: content stays visible during SSR and when JS or motion is disabled
 export function useScrollReveal() {
-  let observer;
+  let observer = null;
 
-  onMounted(() => {
+  function scan() {
     if (typeof window === 'undefined') return;
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced || !('IntersectionObserver' in window)) return;
-
     const targets = Array.from(document.querySelectorAll('[data-reveal]'));
     if (!targets.length) return;
 
+    if (prefersReduced || !('IntersectionObserver' in window)) {
+      for (const el of targets) {
+        el.classList.remove('reveal-ready');
+        el.classList.add('is-revealed');
+      }
+      return;
+    }
+
+    if (!observer) {
+      observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add('is-revealed');
+          entry.target.classList.remove('reveal-ready');
+          observer.unobserve(entry.target);
+        }
+      }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+    }
+
     const foldThreshold = window.innerHeight * 0.92;
-    const pendingTargets = [];
-
     for (const el of targets) {
+      if (el.classList.contains('is-revealed')) continue;
       const rect = el.getBoundingClientRect();
-      // Keep elements already visible above the initial fold immediately shown
-      if (rect.top > foldThreshold) {
+      // Keep elements above or already past the fold immediately visible
+      if (rect.top <= foldThreshold || rect.bottom <= 0) {
+        el.classList.remove('reveal-ready');
+        el.classList.add('is-revealed');
+      } else if (!el.classList.contains('reveal-ready')) {
         el.classList.add('reveal-ready');
-        pendingTargets.push(el);
+        observer.observe(el);
       }
     }
+  }
 
-    if (!pendingTargets.length) return;
-
-    observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.classList.add('is-revealed');
-        entry.target.classList.remove('reveal-ready');
-        observer.unobserve(entry.target);
-      }
-    }, { threshold: 0.08, rootMargin: '0px 0px -32px 0px' });
-
-    for (const el of pendingTargets) {
-      observer.observe(el);
-    }
+  onMounted(() => {
+    scan();
   });
 
   onBeforeUnmount(() => {
     observer?.disconnect();
+    observer = null;
   });
+
+  return {
+    refresh: () => nextTick(scan),
+  };
 }
